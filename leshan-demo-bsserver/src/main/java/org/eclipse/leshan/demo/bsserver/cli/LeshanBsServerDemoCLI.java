@@ -15,6 +15,8 @@
  *******************************************************************************/
 package org.eclipse.leshan.demo.bsserver.cli;
 
+import java.nio.file.Path;
+
 import org.eclipse.leshan.demo.bsserver.JSONFileBootstrapStore;
 import org.eclipse.leshan.demo.cli.StandardHelpOptions;
 import org.eclipse.leshan.demo.cli.VersionProvider;
@@ -59,6 +61,9 @@ public class LeshanBsServerDemoCLI implements Runnable {
                         "Set the filename for the configuration.", //
                         "Default: ${DEFAULT-VALUE}" })
         public String configFilename;
+
+        @Option(names = "--est-config", description = "Enable EST with the specified Vault PKI properties file.")
+        public Path estConfig;
 
         @Option(names = { "-no", "--disable-oscore" },
                 description = { //

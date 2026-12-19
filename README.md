@@ -28,6 +28,8 @@ Nightly build (snapshot) are available on [eclipse repo](https://repo.eclipse.or
 
 The Leshan Documentation  is available in our [wiki :blue_book:](https://github.com/eclipse/leshan/wiki).
 
+The [EST deployment guide](documentation/EST.md) describes device certificate enrollment and renewal with Vault PKI.
+
 Contact
 -------
 If you have any **questions**, **feedback** or **bugs** to report, please use [github issue](https://github.com/eclipse-leshan/leshan/issues).  

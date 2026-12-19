@@ -18,6 +18,7 @@ package org.eclipse.leshan.demo.client.cli;
 import java.io.File;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +97,9 @@ public class LeshanClientDemoCLI implements Runnable {
                 description = { "Do bootstrap instead of registration.",
                         "In this case your server-url should target a LWM2M bootstrap server instead of a LWM2M server." })
         public boolean bootstrap;
+
+        @Option(names = "--est-config", description = "Enable EST with the specified client properties file.")
+        public Path estConfig;
 
         @Option(names = { "-n", "--endpoint-name" },
                 description = { //

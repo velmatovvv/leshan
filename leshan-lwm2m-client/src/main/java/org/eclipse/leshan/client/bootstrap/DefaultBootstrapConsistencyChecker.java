@@ -39,12 +39,20 @@ public class DefaultBootstrapConsistencyChecker extends BaseBootstrapConsistency
 
     @Override
     protected void checkBootstrapServerInfo(ServerInfo bootstrapServerInfo, List<String> errors) {
+        if (bootstrapServerInfo.secureMode == SecurityMode.EST) {
+            errors.add("EST requires a separate bootstrap account");
+        }
         checkCertificateIsValid(bootstrapServerInfo, errors);
         checkOscoreIsValid(bootstrapServerInfo, errors);
     }
 
     @Override
     protected void checkDeviceMangementServerInfo(DmServerInfo serverInfo, List<String> errors) {
+        if (serverInfo.secureMode == SecurityMode.EST
+                && (serverInfo.useOscore || !"coaps".equals(serverInfo.getFullUri().getScheme())
+                        || !(serverInfo.serverCertificate instanceof X509Certificate))) {
+            errors.add("EST requires CoAPS and an X.509 server certificate");
+        }
         checkCertificateIsValid(serverInfo, errors);
         checkOscoreIsValid(serverInfo, errors);
     }

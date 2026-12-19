@@ -42,6 +42,7 @@ import org.eclipse.leshan.core.endpoint.Protocol;
 import org.eclipse.leshan.core.model.ObjectLoader;
 import org.eclipse.leshan.core.model.ObjectModel;
 import org.eclipse.leshan.demo.bsserver.cli.LeshanBsServerDemoCLI;
+import org.eclipse.leshan.demo.bsserver.est.EstDemoConfiguration;
 import org.eclipse.leshan.demo.bsserver.servlet.BootstrapServlet;
 import org.eclipse.leshan.demo.bsserver.servlet.EventServlet;
 import org.eclipse.leshan.demo.cli.ShortErrorMessageHandler;
@@ -202,6 +203,13 @@ public class LeshanBootstrapServerDemo {
         InetSocketAddress coapsAddr = cli.main.secureLocalAddress == null ? new InetSocketAddress(coapsPort)
                 : new InetSocketAddress(cli.main.secureLocalAddress, coapsPort);
         endpointsBuilder.addEndpoint(coapsAddr, Protocol.COAPS);
+
+        if (cli.main.estConfig != null) {
+            if (!cli.identity.isx509()) {
+                throw new IllegalArgumentException("EST requires an X.509 bootstrap server identity");
+            }
+            endpointsBuilder.setEstResources(EstDemoConfiguration.load(cli.main.estConfig));
+        }
 
         // Create LWM2M server
         builder.setEndpointsProviders(endpointsBuilder.build());

@@ -336,12 +336,18 @@ public class Security extends BaseInstanceEnabler {
             return ReadResponse.success(resourceid, securityMode);
 
         case SEC_PUBKEY_IDENTITY: // public key or identity
+            if (securityMode == SecurityMode.EST.code) {
+                return ReadResponse.notFound();
+            }
             return ReadResponse.success(resourceid, publicKeyOrIdentity);
 
         case SEC_SERVER_PUBKEY: // server public key
             return ReadResponse.success(resourceid, serverPublicKey);
 
         case SEC_SECRET_KEY: // secret key
+            if (securityMode == SecurityMode.EST.code) {
+                return ReadResponse.notFound();
+            }
             return ReadResponse.success(resourceid, secretKey);
 
         case SEC_SERVER_ID: // short server id

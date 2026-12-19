@@ -76,7 +76,8 @@ public class DefaultConfigurationChecker implements ConfigurationChecker {
                 checkX509(sec);
                 break;
             case EST:
-                throw new InvalidConfigurationException("EST is not currently supported.", e);
+                checkEst(sec);
+                break;
             }
 
             validateMandatoryField(sec);
@@ -130,6 +131,16 @@ public class DefaultConfigurationChecker implements ConfigurationChecker {
         assertIf(isEmpty(sec.serverPublicKey), "x509 mode, server public key must not be empty");
         assertIf(decodeCertificate(sec.serverPublicKey) == null,
                 "x509 mode, server public key must be DER encoded X.509 certificate");
+    }
+
+    protected void checkEst(ServerSecurity sec) throws InvalidConfigurationException {
+        assertIf(sec.bootstrapServer, "EST is supported for device management accounts");
+        assertIf(sec.uri == null || !sec.uri.startsWith("coaps://"), "EST requires a coaps device management URI");
+        assertIf(!isEmpty(sec.publicKeyOrId) || !isEmpty(sec.secretKey),
+                "EST client certificate and private key are provisioned on the device");
+        assertIf(isEmpty(sec.serverPublicKey) || decodeCertificate(sec.serverPublicKey) == null,
+                "EST requires the DER encoded X.509 server certificate");
+        assertIf(sec.oscoreSecurityMode != null, "EST requires DTLS certificate authentication");
     }
 
     protected void checkOscore(OscoreObject oscoreObject) throws InvalidConfigurationException {

@@ -21,6 +21,7 @@ import java.util.concurrent.ScheduledExecutorService;
 
 import org.eclipse.leshan.client.EndpointsManager;
 import org.eclipse.leshan.client.bootstrap.BootstrapHandler;
+import org.eclipse.leshan.client.est.EstEnrollment;
 import org.eclipse.leshan.client.observer.LwM2mClientObserver;
 import org.eclipse.leshan.client.request.UplinkRequestSender;
 import org.eclipse.leshan.client.resource.LwM2mObjectTree;
@@ -43,6 +44,7 @@ public class DefaultRegistrationEngineFactory implements RegistrationEngineFacto
     private boolean reconnectOnUpdate = false;
     private boolean resumeOnConnect = true;
     private boolean queueMode = false;
+    private EstEnrollment estEnrollment;
     private ContentFormat preferredContentFormat = ContentFormat.SENML_CBOR;
 
     @Override
@@ -52,11 +54,18 @@ public class DefaultRegistrationEngineFactory implements RegistrationEngineFacto
             Map<String, String> bsAdditionalAttributes, Set<ContentFormat> supportedContentFormat,
             ScheduledExecutorService sharedExecutor, LinkFormatHelper linkFormatHelper,
             ServersInfoExtractor serversInfoExtractor) {
-        return new DefaultRegistrationEngine(endpointNameProvider, objectTree, endpointsManager, requestSender,
-                bootstrapState, observer, additionalAttributes, bsAdditionalAttributes, sharedExecutor,
-                requestTimeoutInMs, deregistrationTimeoutInMs, bootstrapSessionTimeoutInSec, retryWaitingTimeInMs,
-                communicationPeriodInMs, reconnectOnUpdate, resumeOnConnect, queueMode, preferredContentFormat,
-                supportedContentFormat, linkFormatHelper, serversInfoExtractor);
+        DefaultRegistrationEngine engine = new DefaultRegistrationEngine(endpointNameProvider, objectTree,
+                endpointsManager, requestSender, bootstrapState, observer, additionalAttributes, bsAdditionalAttributes,
+                sharedExecutor, requestTimeoutInMs, deregistrationTimeoutInMs, bootstrapSessionTimeoutInSec,
+                retryWaitingTimeInMs, communicationPeriodInMs, reconnectOnUpdate, resumeOnConnect, queueMode,
+                preferredContentFormat, supportedContentFormat, linkFormatHelper, serversInfoExtractor);
+        engine.setEstEnrollment(estEnrollment);
+        return engine;
+    }
+
+    public DefaultRegistrationEngineFactory setEstEnrollment(EstEnrollment estEnrollment) {
+        this.estEnrollment = estEnrollment;
+        return this;
     }
 
     /**

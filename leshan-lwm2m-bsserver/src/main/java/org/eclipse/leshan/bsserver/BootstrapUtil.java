@@ -29,6 +29,7 @@ import org.eclipse.leshan.bsserver.BootstrapConfig.OscoreObject;
 import org.eclipse.leshan.bsserver.BootstrapConfig.ServerConfig;
 import org.eclipse.leshan.bsserver.BootstrapConfig.ServerSecurity;
 import org.eclipse.leshan.core.LwM2mId;
+import org.eclipse.leshan.core.SecurityMode;
 import org.eclipse.leshan.core.node.LwM2mMultipleResource;
 import org.eclipse.leshan.core.node.LwM2mNode;
 import org.eclipse.leshan.core.node.LwM2mObjectInstance;
@@ -54,11 +55,11 @@ public class BootstrapUtil {
         resources.add(LwM2mSingleResource.newBooleanResource(1, securityConfig.bootstrapServer));
         if (securityConfig.securityMode != null)
             resources.add(LwM2mSingleResource.newIntegerResource(2, securityConfig.securityMode.code));
-        if (securityConfig.publicKeyOrId != null)
+        if (securityConfig.securityMode != SecurityMode.EST && securityConfig.publicKeyOrId != null)
             resources.add(LwM2mSingleResource.newBinaryResource(3, securityConfig.publicKeyOrId));
         if (securityConfig.serverPublicKey != null)
             resources.add(LwM2mSingleResource.newBinaryResource(4, securityConfig.serverPublicKey));
-        if (securityConfig.secretKey != null)
+        if (securityConfig.securityMode != SecurityMode.EST && securityConfig.secretKey != null)
             resources.add(LwM2mSingleResource.newBinaryResource(5, securityConfig.secretKey));
         if (securityConfig.smsSecurityMode != null)
             resources.add(LwM2mSingleResource.newIntegerResource(6, securityConfig.smsSecurityMode.code));
