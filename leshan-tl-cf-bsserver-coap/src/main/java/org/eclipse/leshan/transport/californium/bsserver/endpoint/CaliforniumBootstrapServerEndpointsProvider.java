@@ -22,8 +22,10 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -45,6 +47,7 @@ import org.eclipse.leshan.core.util.NamedThreadFactory;
 import org.eclipse.leshan.servers.security.ServerSecurityInfo;
 import org.eclipse.leshan.transport.californium.ExceptionTranslator;
 import org.eclipse.leshan.transport.californium.bsserver.endpoint.coap.CoapBootstrapServerProtocolProvider;
+import org.eclipse.leshan.transport.californium.bsserver.est.EstResources;
 import org.eclipse.leshan.transport.californium.identity.IdentityHandler;
 import org.eclipse.leshan.transport.californium.identity.IdentityHandlerProvider;
 import org.slf4j.Logger;
@@ -64,6 +67,8 @@ public class CaliforniumBootstrapServerEndpointsProvider implements LwM2mBootstr
     private final BootstrapServerCoapMessageTranslator messagetranslator = new BootstrapServerCoapMessageTranslator();
     private final List<CaliforniumBootstrapServerEndpoint> endpoints;
     private CoapServer coapServer;
+    private final EstResources estResources;
+    private final ThreadPoolExecutor estExecutor;
 
     public CaliforniumBootstrapServerEndpointsProvider() {
         this(new Builder().generateDefaultValue());
@@ -73,6 +78,10 @@ public class CaliforniumBootstrapServerEndpointsProvider implements LwM2mBootstr
         this.serverConfig = builder.serverConfiguration;
         this.endpointsFactory = builder.endpointsFactory;
         this.endpoints = new ArrayList<>();
+        this.estResources = builder.estResources;
+        this.estExecutor = estResources == null ? null
+                : new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32),
+                        new NamedThreadFactory("Leshan EST"));
     }
 
     public CoapServer getCoapServer() {
@@ -136,6 +145,12 @@ public class CaliforniumBootstrapServerEndpointsProvider implements LwM2mBootstr
         // create resources
         List<Resource> resources = messagetranslator.createResources(requestReceiver, toolbox, identityHandlerProvider);
         coapServer.add(resources.toArray(new Resource[resources.size()]));
+        if (estResources != null) {
+            if (getEndpoints().stream().noneMatch(endpoint -> Protocol.COAPS.equals(endpoint.getProtocol()))) {
+                throw new IllegalStateException("EST requires a CoAPS bootstrap endpoint");
+            }
+            estResources.install(coapServer, server.getSecurityStore(), estExecutor);
+        }
     }
 
     @Override
@@ -152,6 +167,9 @@ public class CaliforniumBootstrapServerEndpointsProvider implements LwM2mBootstr
 
     @Override
     public void destroy() {
+        if (estExecutor != null) {
+            estExecutor.shutdownNow();
+        }
         executor.shutdownNow();
         try {
             executor.awaitTermination(5, TimeUnit.SECONDS);
@@ -168,6 +186,7 @@ public class CaliforniumBootstrapServerEndpointsProvider implements LwM2mBootstr
         private Configuration serverConfiguration;
         private final List<CaliforniumBootstrapServerEndpointFactory> endpointsFactory;
         private EndPointUriHandler uriHandler;
+        private EstResources estResources;
 
         public Builder(BootstrapServerProtocolProvider... protocolProviders) {
             this(new DefaultEndPointUriHandler(), protocolProviders);
@@ -183,6 +202,11 @@ public class CaliforniumBootstrapServerEndpointsProvider implements LwM2mBootstr
             }
             this.uriHandler = uriHandler;
             this.endpointsFactory = new ArrayList<>();
+        }
+
+        public Builder setEstResources(EstResources estResources) {
+            this.estResources = estResources;
+            return this;
         }
 
         public void setUriHandler(EndPointUriHandler uriHandler) {

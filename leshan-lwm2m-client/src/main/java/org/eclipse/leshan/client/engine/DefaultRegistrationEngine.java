@@ -16,6 +16,8 @@
  *******************************************************************************/
 package org.eclipse.leshan.client.engine;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -35,6 +37,9 @@ import org.eclipse.leshan.client.EndpointsManager;
 import org.eclipse.leshan.client.RegistrationUpdate;
 import org.eclipse.leshan.client.bootstrap.BootstrapHandler;
 import org.eclipse.leshan.client.bootstrap.InvalidStateException;
+import org.eclipse.leshan.client.est.EstCredentials;
+import org.eclipse.leshan.client.est.EstEnrollment;
+import org.eclipse.leshan.client.est.EstEnrollmentException;
 import org.eclipse.leshan.client.observer.LwM2mClientObserver;
 import org.eclipse.leshan.client.request.UplinkRequestSender;
 import org.eclipse.leshan.client.resource.LwM2mObjectEnabler;
@@ -48,6 +53,7 @@ import org.eclipse.leshan.client.util.LinkFormatHelper;
 import org.eclipse.leshan.core.LwM2m.LwM2mVersion;
 import org.eclipse.leshan.core.LwM2mId;
 import org.eclipse.leshan.core.ResponseCode;
+import org.eclipse.leshan.core.SecurityMode;
 import org.eclipse.leshan.core.link.Link;
 import org.eclipse.leshan.core.request.BindingMode;
 import org.eclipse.leshan.core.request.BootstrapRequest;
@@ -126,6 +132,9 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
     private boolean started = false;
     private Future<?> bootstrapFuture;
     private Future<?> registerFuture;
+    private Future<?> estFuture;
+    private EstEnrollment estEnrollment;
+    private long estGeneration;
     private Future<?> updateFuture;
     private final Object taskLock = new Object(); // a lock to avoid several task to be executed at the same time
     private final ScheduledExecutorService schedExecutor;
@@ -184,7 +193,13 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
             started = true;
             // Try factory bootstrap
             // TODO support multi server
-            LwM2mServer dmServer = factoryBootstrap();
+            ServerInfo config = selectServer(serversInfoExtractor.getInfo(objectEnablers).deviceManagements);
+            if (config != null && config.secureMode == SecurityMode.EST) {
+                startEst(config, serversInfoExtractor.getBootstrapServerInfo(objectEnablers));
+                return;
+            }
+            LwM2mServer dmServer = config == null ? null
+                    : endpointsManager.createEndpoint(config, isClientInitiatedOnly());
 
             if (dmServer == null) {
                 // If it failed try client initiated bootstrap
@@ -196,12 +211,80 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
         }
     }
 
-    private LwM2mServer factoryBootstrap() {
-        ServerInfo serverInfo = selectServer(serversInfoExtractor.getInfo(objectEnablers).deviceManagements);
-        if (serverInfo != null) {
-            return endpointsManager.createEndpoint(serverInfo, isClientInitiatedOnly());
+    void setEstEnrollment(EstEnrollment estEnrollment) {
+        this.estEnrollment = estEnrollment;
+    }
+
+    private synchronized void startEst(ServerInfo management, ServerInfo bootstrap) {
+        if (estEnrollment == null || bootstrap == null || !"coaps".equals(bootstrap.getFullUri().getScheme())) {
+            throw new IllegalStateException("EST requires an enrollment implementation and a CoAPS bootstrap account");
         }
-        return null;
+        cancelEstTask();
+        scheduleEst(management, bootstrap, null, estGeneration, 0);
+    }
+
+    private synchronized void scheduleEst(ServerInfo management, ServerInfo bootstrap, EstCredentials current,
+            long generation, long delayMillis) {
+        if (started && generation == estGeneration) {
+            estFuture = schedExecutor.schedule(() -> enroll(management, bootstrap, current, generation), delayMillis,
+                    TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private void enroll(ServerInfo management, ServerInfo bootstrap, EstCredentials current, long generation) {
+        synchronized (taskLock) {
+            try {
+                String endpoint = endpointNameProvider.getEndpointName();
+                EstCredentials next;
+                if (current == null || !current.getCertificate().getNotAfter().toInstant().isAfter(Instant.now())) {
+                    next = estEnrollment.acquire(endpoint, bootstrap, management);
+                } else {
+                    next = estEnrollment.renew(endpoint, bootstrap, management, current);
+                }
+                LwM2mServer server;
+                synchronized (this) {
+                    if (!started || generation != estGeneration) {
+                        return;
+                    }
+                    cancelUpdateTask(false);
+                    cancelRegistrationTask();
+                    registeredServers.clear();
+                    management.secureMode = SecurityMode.X509;
+                    management.privateKey = next.getKey();
+                    management.clientCertificates = next.getChain();
+                    try {
+                        server = endpointsManager.createEndpoint(management, isClientInitiatedOnly());
+                    } finally {
+                        management.secureMode = SecurityMode.EST;
+                    }
+                    if (server == null) {
+                        throw new IllegalStateException("Unable to create the EST-provisioned CoAPS endpoint");
+                    }
+                    long delay = Math.max(1000, Duration.between(Instant.now(), next.renewalTime()).toMillis());
+                    scheduleEst(management, bootstrap, next, generation, delay);
+                }
+                if (!registerWithRetry(server)) {
+                    scheduleRegistrationTask(server, retryWaitingTimeInMs);
+                }
+            } catch (EstEnrollmentException e) {
+                LOG.warn("EST enrollment failed for {}: {}", management.getFullUri(), e.getMessage());
+                scheduleEst(management, bootstrap, current, generation,
+                        TimeUnit.SECONDS.toMillis(Math.max(1, e.getRetryAfterSeconds())));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (RuntimeException e) {
+                LOG.error("Unable to activate EST credentials", e);
+                scheduleEst(management, bootstrap, null, generation, retryWaitingTimeInMs);
+            }
+        }
+    }
+
+    private synchronized void cancelEstTask() {
+        estGeneration++;
+        if (estFuture != null) {
+            estFuture.cancel(true);
+            estFuture = null;
+        }
     }
 
     private boolean isClientInitiatedOnly() {
@@ -368,6 +451,8 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
     }
 
     private class ClientInitiatedBootstrapTask implements Runnable {
+        private boolean estScheduled;
+
         @Override
         public void run() {
             synchronized (taskLock) {
@@ -378,7 +463,9 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
                         // see https://github.com/eclipse/leshan/issues/701
                         bootstrapFuture = null;
                         // last thing to do reschedule a new bootstrap.
-                        scheduleClientInitiatedBootstrap(retryWaitingTimeInMs);
+                        if (!estScheduled) {
+                            scheduleClientInitiatedBootstrap(retryWaitingTimeInMs);
+                        }
                     } else {
                         if (!registerWithRetry(dmServer))
                             scheduleRegistrationTask(dmServer, retryWaitingTimeInMs);
@@ -405,6 +492,7 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
                 LOG.info("Trying to start bootstrap session to {} ...", bootstrapServerInfo.getFullUri());
 
                 // Clear all registered server, cancel all current task and recreate all endpoints
+                cancelEstTask();
                 registeredServers.clear();
                 cancelRegistrationTask();
                 cancelUpdateTask(true);
@@ -451,7 +539,10 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
                                 ServerInfo serverInfo = selectServer(
                                         serversInfoExtractor.getInfo(objectEnablers).deviceManagements);
                                 LwM2mServer dmServer = null;
-                                if (serverInfo != null) {
+                                if (serverInfo != null && serverInfo.secureMode == SecurityMode.EST) {
+                                    startEst(serverInfo, bootstrapServerInfo);
+                                    estScheduled = true;
+                                } else if (serverInfo != null) {
                                     dmServer = endpointsManager.createEndpoint(serverInfo, isClientInitiatedOnly());
                                 }
                                 if (observer != null) {
@@ -674,6 +765,7 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
             cancelRegistrationTask();
             // TODO we should manage the case where we stop in the middle of a bootstrap session ...
             cancelBootstrapTask();
+            cancelEstTask();
         }
         try {
             if (deregister && !registeredServers.isEmpty()) {
@@ -692,6 +784,7 @@ public class DefaultRegistrationEngine implements RegistrationEngine {
         synchronized (this) {
             wasStarted = started;
             started = false;
+            cancelEstTask();
         }
         try {
             // TODO we should manage the case where we stop in the middle of a bootstrap session ...

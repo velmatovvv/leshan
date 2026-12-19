@@ -72,6 +72,7 @@ import org.eclipse.leshan.demo.cli.ShortErrorMessageHandler;
 import org.eclipse.leshan.demo.cli.interactive.InteractiveCLI;
 import org.eclipse.leshan.demo.client.cli.LeshanClientDemoCLI;
 import org.eclipse.leshan.demo.client.cli.interactive.InteractiveCommands;
+import org.eclipse.leshan.demo.client.est.EstDemoConfiguration;
 import org.eclipse.leshan.transport.californium.PrincipalMdcConnectionListener;
 import org.eclipse.leshan.transport.californium.client.endpoint.CaliforniumClientEndpointFactory;
 import org.eclipse.leshan.transport.californium.client.endpoint.CaliforniumClientEndpointsProvider;
@@ -334,6 +335,12 @@ public class LeshanClientDemo {
         builder.setDataSenders(new ManualDataSender());
         if (cli.identity.isx509())
             builder.setTrustStore(cli.identity.getX509().trustStore);
+        if (cli.main.estConfig != null) {
+            if (!cli.main.bootstrap || (!cli.identity.isPSK() && !cli.identity.isx509())) {
+                throw new IllegalArgumentException("EST requires a PSK or X.509 bootstrap account");
+            }
+            engineFactory.setEstEnrollment(EstDemoConfiguration.load(cli.main.estConfig, clientCoapConfig));
+        }
         builder.setRegistrationEngineFactory(engineFactory);
         if (cli.main.supportOldFormat) {
             builder.setDecoder(new DefaultLwM2mDecoder(true));

@@ -18,6 +18,15 @@
 			<outputDirectory>/</outputDirectory>
 			<useProjectArtifact>true</useProjectArtifact>
 			<unpack>true</unpack>
+			<unpackOptions>
+				<!-- The assembled JAR has its own manifest. -->
+				<excludes>
+					<exclude>META-INF/*.SF</exclude>
+					<exclude>META-INF/*.RSA</exclude>
+					<exclude>META-INF/*.DSA</exclude>
+					<exclude>META-INF/*.EC</exclude>
+				</excludes>
+			</unpackOptions>
 			<scope>runtime</scope>
 			<excludes>
               <!-- exclude any test-jar -->

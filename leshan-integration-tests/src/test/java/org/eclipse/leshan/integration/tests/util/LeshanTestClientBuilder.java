@@ -46,6 +46,7 @@ import org.eclipse.leshan.client.engine.DefaultClientEndpointNameProvider;
 import org.eclipse.leshan.client.engine.DefaultClientEndpointNameProvider.Mode;
 import org.eclipse.leshan.client.engine.DefaultRegistrationEngineFactory;
 import org.eclipse.leshan.client.engine.RegistrationEngineFactory;
+import org.eclipse.leshan.client.est.EstEnrollment;
 import org.eclipse.leshan.client.object.Device;
 import org.eclipse.leshan.client.object.LwM2mTestObject;
 import org.eclipse.leshan.client.object.Oscore;
@@ -259,6 +260,11 @@ public class LeshanTestClientBuilder extends LeshanClientBuilder {
 
     public static LeshanTestClientBuilder givenClientUsing(Protocol protocol) {
         return new LeshanTestClientBuilder(protocol);
+    }
+
+    public LeshanTestClientBuilder usingEst(EstEnrollment enrollment) {
+        engineFactory.setEstEnrollment(enrollment);
+        return this;
     }
 
     public static LeshanTestClientBuilder givenClient() {

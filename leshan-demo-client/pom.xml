@@ -49,6 +49,12 @@ Contributors:
       <groupId>org.eclipse.leshan</groupId>
       <artifactId>leshan-demo-shared</artifactId>
     </dependency>
+    <!-- test dependencies -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>

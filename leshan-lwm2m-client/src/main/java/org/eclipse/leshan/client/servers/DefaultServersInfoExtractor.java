@@ -186,6 +186,10 @@ public class DefaultServersInfoExtractor implements ServersInfoExtractor {
                 info.privateKey = getPrivateKey(security);
                 info.certificateUsage = ObjectTreeReader.getCertificateUsage(security);
                 info.sni = ObjectTreeReader.getSNI(security);
+            } else if (info.secureMode == SecurityMode.EST) {
+                info.serverCertificate = getServerCertificate(security);
+                info.certificateUsage = ObjectTreeReader.getCertificateUsage(security);
+                info.sni = ObjectTreeReader.getSNI(security);
             }
         } catch (RuntimeException | URISyntaxException e) {
             throw new IllegalStateException("Invalid Security Instance /0/" + security.getId(), e);
